@@ -71,3 +71,22 @@ static void MX_GPIO_Init(void)
     HAL_NVIC_SetPriority(EXTI15_10_IRQn, 0, 0);
     HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
 }
+
+/*STM32CubeIDE configuration
+Step 1: Configure GPIO
+
+Open your .ioc file.
+- Select PC13.
+- Configure as GPIO_EXTI13.
+- Trigger detection: Falling Edge.
+- Enable GPIO EXTI line 15_10 in NVIC settings.
+Step 2: Configure LED
+- Select PA5.
+- Configure as GPIO_Output.
+- Output level: Low.
+- Output mode: Push-Pull.
+Step 3: NVIC
+
+Enable:
+
+EXTI line [15:10] interrupts*/
