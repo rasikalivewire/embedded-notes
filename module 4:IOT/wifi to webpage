@@ -1,0 +1,278 @@
+
+#include <WiFi.h>
+#include <WebServer.h>
+#include <DHT.h>
+
+// WiFi details
+const char* ssid = "IOT";
+const char* password = "123456789";
+
+// DHT11 configuration
+#define DHTPIN 4
+#define DHTTYPE DHT11
+
+DHT dht(DHTPIN, DHTTYPE);
+
+// Web server
+WebServer server(80);
+
+// Sensor variables
+float temperature = 0;
+float humidity = 0;
+
+unsigned long previousMillis = 0;
+
+// HTML webpage
+const char webpage[] PROGMEM = R"rawliteral(
+
+<!DOCTYPE html>
+<html>
+
+<head>
+<meta charset="UTF-8">
+<title>ESP32 DHT11 Dashboard</title>
+
+<meta name="viewport"
+content="width=device-width, initial-scale=1">
+
+<style>
+
+body {
+  font-family: Arial;
+  background: #101827;
+  color: white;
+  text-align: center;
+  margin: 0;
+}
+
+header {
+  background: #1e293b;
+  padding: 20px;
+}
+
+.container {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 25px;
+}
+
+.card {
+  background: #26364f;
+  padding: 30px;
+  width: 220px;
+  border-radius: 15px;
+}
+
+.value {
+  font-size: 40px;
+  color: #38bdf8;
+  font-weight: bold;
+}
+
+.status {
+  color: #4ade80;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<header>
+
+<h2>ESP32 IoT Dashboard</h2>
+
+<p>Temperature and Humidity Monitoring</p>
+
+</header>
+
+<div class="container">
+
+<div class="card">
+
+<h3>Temperature</h3>
+
+<p class="value">
+<span id="temperature">--</span> &#176;C
+</p>
+
+</div>
+
+<div class="card">
+
+<h3>Humidity</h3>
+
+<p class="value">
+<span id="humidity">--</span> %
+</p>
+
+</div>
+
+</div>
+
+<h3>Device Status</h3>
+
+<p class="status" id="status">
+Connecting to ESP32...
+</p>
+
+<p>Sensor: DHT11</p>
+
+<p>Update interval: 2 seconds</p>
+
+<script>
+
+function updateData() {
+
+fetch('/data')
+
+.then(response => response.json())
+
+.then(data => {
+
+document.getElementById("temperature")
+.innerHTML = data.temperature;
+
+document.getElementById("humidity")
+.innerHTML = data.humidity;
+
+document.getElementById("status")
+.innerHTML = "ESP32 Connected";
+
+})
+
+.catch(error => {
+
+document.getElementById("status")
+.innerHTML = "Connection Lost";
+
+});
+
+}
+
+updateData();
+
+setInterval(updateData, 2000);
+
+</script>
+
+</body>
+
+</html>
+
+)rawliteral";
+
+// Read DHT11
+void readSensor() {
+
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+
+  if (!isnan(t) && !isnan(h)) {
+
+    temperature = t;
+    humidity = h;
+
+    Serial.print("Temperature: ");
+    Serial.print(temperature);
+
+    Serial.print(" °C | Humidity: ");
+    Serial.print(humidity);
+
+    Serial.println(" %");
+
+  }
+
+  else {
+
+    Serial.println("DHT11 reading failed!");
+
+  }
+
+}
+
+// Send JSON data
+void handleData() {
+
+  String json = "{";
+
+  json += "\"temperature\":";
+  json += String(temperature, 1);
+
+  json += ",\"humidity\":";
+  json += String(humidity, 1);
+
+  json += "}";
+
+  server.send(200, "application/json", json);
+
+}
+
+void setup() {
+
+  Serial.begin(115200);
+
+  dht.begin();
+
+  Serial.println("Connecting to WiFi...");
+
+  WiFi.mode(WIFI_STA);
+
+  WiFi.begin(ssid, password);
+
+  while (WiFi.status() != WL_CONNECTED) {
+
+    delay(500);
+
+    Serial.print(".");
+
+  }
+
+  Serial.println();
+
+  Serial.println("WiFi Connected!");
+
+  Serial.print("ESP32 IP Address: ");
+
+  Serial.println(WiFi.localIP());
+
+  // Main webpage
+  server.on("/", []() {
+
+    server.send_P(
+      200,
+      "text/html",
+      webpage
+    );
+
+  });
+
+  // Sensor data endpoint
+  server.on("/data", handleData);
+
+  // Start server
+  server.begin();
+
+  Serial.println("Web Server Started!");
+
+  // Initial sensor reading
+  readSensor();
+
+}
+
+void loop() {
+
+  server.handleClient();
+
+  if (millis() - previousMillis >= 2000) {
+
+    previousMillis = millis();
+
+    readSensor();
+
+  }
+
+}
