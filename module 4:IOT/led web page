@@ -1,0 +1,268 @@
+
+#include <WiFi.h>
+#include <WebServer.h>
+
+// WiFi credentials
+const char* ssid = "IOT";
+const char* password = "123456789";
+
+// LED configuration
+#define LED_PIN 19
+
+bool ledState = false;
+
+// Web server
+WebServer server(80);
+
+// HTML webpage
+const char webpage[] PROGMEM = R"rawliteral(
+<!DOCTYPE html>
+<html>
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport"
+content="width=device-width, initial-scale=1">
+
+<title>ESP32 LED Control</title>
+
+<style>
+
+body {
+  background: #101827;
+  color: white;
+  font-family: Arial;
+  text-align: center;
+  margin: 0;
+}
+
+header {
+  background: #1e293b;
+  padding: 25px;
+}
+
+.card {
+  background: #26364f;
+  padding: 35px;
+  width: 260px;
+  margin: 60px auto;
+  border-radius: 15px;
+}
+
+.status {
+  font-size: 30px;
+  font-weight: bold;
+}
+
+.on {
+  color: #4ade80;
+}
+
+.off {
+  color: #f87171;
+}
+
+button {
+  padding: 15px 25px;
+  margin: 10px;
+  border: none;
+  border-radius: 8px;
+  color: white;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.onButton {
+  background: #16a34a;
+}
+
+.offButton {
+  background: #dc2626;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+<h2>ESP32 IoT Dashboard</h2>
+<p>Web-Based LED Control</p>
+</header>
+
+<div class="card">
+
+<h2>Smart Lighting</h2>
+
+<p id="status" class="status off">OFF</p>
+
+<button class="onButton"
+onclick="controlLED('on')">
+LED ON
+</button>
+
+<button class="offButton"
+onclick="controlLED('off')">
+LED OFF
+</button>
+
+</div>
+
+<script>
+
+function controlLED(state) {
+
+fetch('/led?state=' + state)
+
+.then(response => response.json())
+
+.then(data => {
+
+updateStatus(data.led);
+
+});
+
+}
+
+function updateStatus(state) {
+
+let status = document.getElementById("status");
+
+if(state) {
+
+status.innerHTML = "ON";
+status.className = "status on";
+
+}
+
+else {
+
+status.innerHTML = "OFF";
+status.className = "status off";
+
+}
+
+}
+
+function getStatus() {
+
+fetch('/status')
+
+.then(response => response.json())
+
+.then(data => {
+
+updateStatus(data.led);
+
+});
+
+}
+
+getStatus();
+
+setInterval(getStatus, 2000);
+
+</script>
+
+</body>
+</html>
+)rawliteral";
+
+// Display webpage
+void handleRoot() {
+
+  server.send_P(200, "text/html", webpage);
+
+}
+
+// Control LED
+void handleLED() {
+
+  if (server.hasArg("state")) {
+
+    String state = server.arg("state");
+
+    if (state == "on") {
+      ledState = true;
+    }
+
+    else if (state == "off") {
+      ledState = false;
+    }
+
+    digitalWrite(LED_PIN, ledState);
+
+  }
+
+  server.send(
+    200,
+    "application/json",
+    String("{\"led\":") +
+    (ledState ? "true" : "false") +
+    "}"
+  );
+
+}
+
+// Get LED status
+void handleStatus() {
+
+  server.send(
+    200,
+    "application/json",
+    String("{\"led\":") +
+    (ledState ? "true" : "false") +
+    "}"
+  );
+
+}
+
+void setup() {
+
+  Serial.begin(115200);
+
+  pinMode(LED_PIN, OUTPUT);
+
+  digitalWrite(LED_PIN, LOW);
+
+  // Connect WiFi
+  WiFi.mode(WIFI_STA);
+
+  WiFi.begin(ssid, password);
+
+  Serial.println("Connecting to WiFi...");
+
+  while (WiFi.status() != WL_CONNECTED) {
+
+    delay(500);
+    Serial.print(".");
+
+  }
+
+  Serial.println();
+  Serial.println("WiFi Connected!");
+
+  Serial.print("IP Address: ");
+  Serial.println(WiFi.localIP());
+
+  // Webpage
+  server.on("/", handleRoot);
+
+  // LED ON/OFF
+  server.on("/led", handleLED);
+
+  // LED status
+  server.on("/status", handleStatus);
+
+  server.begin();
+
+  Serial.println("Web Server Started!");
+
+}
+
+void loop() {
+
+  server.handleClient();
+
+}
